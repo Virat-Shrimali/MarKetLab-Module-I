@@ -205,7 +205,7 @@ The system has three major components:
    - Persistence
    - Replay
 
-3. **Frontend (`web`)**
+3. **Frontend (`frontend`)**
    - Market/quote board
    - Trading interface
    - Diagnostics
@@ -451,9 +451,9 @@ Formatting to decimal precision belongs at presentation boundaries—not in the 
 
 The approved architecture is:
 
-- `marketlab_core/` — pure mathematics and finance
+- `src/marketlab_core/` — pure mathematics and finance
 - `server/` — backend, API, persistence, and game orchestration
-- `web/` — frontend
+- `frontend/` — frontend
 - `tests/` — owner-controlled tests and golden tests
 - `tests_agent/` — permitted agent-created tests
 - `docs/` — specifications, derivations, decisions, and documentation
@@ -512,7 +512,7 @@ Do not move mathematical logic into the frontend merely to simplify UI implement
 
 - Python 3.12.
 - Type hints are mandatory.
-- `mypy --strict` is required for `marketlab_core`.
+- `mypy --strict` is required for `src/marketlab_core`.
 - Public functions require docstrings.
 - Docstrings must identify:
   - Inputs
@@ -573,7 +573,7 @@ Agent-written tests belong in:
 
 Agent-discovered discrepancies may be documented in:
 
-`docs/mismatches.md`
+`docs/handcalc/mismatches.md`
 
 Expected results must never be altered to make the implementation pass.
 
@@ -673,8 +673,8 @@ Agents must run the relevant verification commands from the repository root and 
 ```bash
 uv run pytest -q
 uv run ruff check .
-uv run ruff format --check .
-uv run mypy --strict marketlab_core
+uv run ruff format --check src server
+uv run mypy --strict src/marketlab_core
 git diff --name-only
 ```
 
