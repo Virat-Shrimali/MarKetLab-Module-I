@@ -1,0 +1,67 @@
+[project]
+name = "marketlab"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.165.0",
+    "numpy>=2.5.5",
+    "pydantic>=2.14.4",
+    "scipy>=1.18.1",
+    "sqlmodel>=0.0.50",
+    "sympy>=1.14.0",
+    "uvicorn[standard]>=0.54.0",
+]
+
+[project.scripts]
+marketlab = "marketlab_core:main"
+
+[build-system]
+requires = ["uv_build>=0.13.9,<0.14.0"]
+build-backend = "uv_build"
+
+# The importable package is src/marketlab_core (not src/marketlab).
+[tool.uv.build-backend]
+module-name = "marketlab_core"
+
+[dependency-groups]
+dev = [
+    "httpx>=0.28.1",
+    "hypothesis>=6.170.17",
+    "mypy>=2.4.1",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "pytest-cov>=7.1.0",
+    "pytest-timeout>=2.3.0",
+    "ruff>=0.17.6",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# src/ for marketlab_core, repo root for `server`
+pythonpath = ["src", "."]
+addopts = "-ra --strict-markers"
+timeout = 60                      # a hung websocket must fail, not stall the run
+markers = [
+    "unit: pure-function tests of marketlab_core",
+    "property: Hypothesis property tests (each documents why it is valid)",
+    "integration: several modules, or the HTTP/WebSocket layer",
+    "e2e: whole seeded game through the public API",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["B905", "E731", "E741", "I001"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["src", "server"]
