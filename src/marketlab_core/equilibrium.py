@@ -23,6 +23,11 @@ Exactness policy (AGENTS.md section 5):
   good) and serve as independent Pareto checks (Theorem 5.3, complete markets only).
 
 Incomplete-market equilibrium (``rank D < Omega``) is a stretch goal and is refused.
+
+Scoring (``docs/game-rules.md`` section 6, ADR-013): :func:`crra_utility`,
+:func:`certainty_equivalent` (realised, drawn state; used for round scores) and
+:func:`expected_certainty_equivalent` (expected utility; debrief diagnostics). These return floats:
+logarithms, exponentials and fractional powers are irrational, so an exact result does not exist.
 """
 
 from __future__ import annotations
@@ -46,6 +51,9 @@ __all__ = [
     "Equilibrium",
     "EquilibriumError",
     "VerificationReport",
+    "certainty_equivalent",
+    "crra_utility",
+    "expected_certainty_equivalent",
     "mrs_implied_psi",
     "representative_agent_psi",
     "solve_equilibrium",
@@ -590,3 +598,140 @@ def representative_agent_psi(
     """
     _, multipliers = _planner(agents, welfare_weights(agents, eq), beta)
     return tuple(mu / multipliers[0] for mu in multipliers[1:])
+
+
+# ------------------------------------------------------------------------------------- scoring
+def _validate_scoring_parameters(gamma: object, beta: object) -> tuple[Fraction, Fraction]:
+    g = to_fraction(gamma)
+    b = to_fraction(beta)
+    if g <= 0:
+        raise ValueError(f"gamma must be strictly positive, got {g}")
+    if b <= 0:
+        raise ValueError(f"beta must be strictly positive, got {b}")
+    return g, b
+
+
+def _consumption(c: object, what: str) -> Fraction:
+    value = to_fraction(c)
+    if value < 0:
+        raise ValueError(f"negative consumption: {what} = {value}")
+    return value
+
+
+def crra_utility(c: object, gamma: object) -> float:
+    """CRRA utility ``u(c) = c^(1-g) / (1-g)``, and ``u(c) = ln c`` when ``g = 1``.
+
+    This is the form in ``docs/game-rules.md`` section 2.1 (no additive constant), so that
+    :func:`certainty_equivalent` inverts it exactly.
+
+    Args:
+        c: consumption, ``>= 0`` (int, Fraction, str or float; read exactly).
+        gamma: relative risk aversion ``g > 0``.
+
+    Returns:
+        ``u(c)`` as a float; ``-inf`` at ``c = 0`` when ``g >= 1`` (``ln 0`` and ``0^(negative)``),
+        ``0.0`` at ``c = 0`` when ``g < 1``.
+
+    Raises:
+        ValueError: ``c < 0`` or ``g <= 0``.
+    """
+    value = _consumption(c, "c")
+    g = to_fraction(gamma)
+    if g <= 0:
+        raise ValueError(f"gamma must be strictly positive, got {g}")
+    if value == 0:
+        return -math.inf if g >= 1 else 0.0
+    if g == 1:
+        return math.log(value)  # value is converted to float by math.log
+    exponent = 1 - g
+    return math.pow(float(value), float(exponent)) / float(exponent)
+
+
+def _weighted_ce(
+    consumption: Sequence[Fraction], weights: Sequence[Fraction], g: Fraction
+) -> float:
+    """Certainty equivalent of a plan under normalised weights ``w`` (``sum w = 1``).
+
+    Solves ``u(CE) = sum_k w_k u(c_k)`` for CRRA ``u``, which is the weighted power mean
+
+        CE = exp(sum_k w_k ln c_k)                          if g = 1,
+        CE = (sum_k w_k c_k^(1-g))^(1/(1-g))                otherwise,
+
+    algebraically identical to ``((1-g) * sum_k w_k u(c_k))^(1/(1-g))`` but without dividing by
+    ``1 - g``. If ``g >= 1`` and some ``c_k = 0`` with ``w_k > 0``, the expected utility is ``-inf``
+    and ``CE = 0`` exactly (``docs/game-rules.md`` section 6).
+    """
+    if g >= 1 and any(c == 0 for c, w in zip(consumption, weights, strict=True) if w > 0):
+        return 0.0
+    if g == 1:
+        return math.exp(
+            math.fsum(float(w) * math.log(c) for c, w in zip(consumption, weights, strict=True))
+        )
+    exponent = float(1 - g)
+    mean = math.fsum(
+        float(w) * math.pow(float(c), exponent) for c, w in zip(consumption, weights, strict=True)
+    )
+    return math.pow(mean, 1.0 / exponent)
+
+
+def certainty_equivalent(c0: object, c_state: object, gamma: object, beta: object) -> float:
+    """Realised certainty equivalent of a plan in the drawn state (round scoring, ADR-013).
+
+    With ``y = (u(c0) + beta * u(c_state)) / (1 + beta)`` (``docs/game-rules.md`` section 6):
+    ``CE = exp(y)`` if ``g = 1``, else ``CE = ((1-g) * y)^(1/(1-g))``; ``CE = 0`` when ``y = -inf``.
+    ``CE`` is the sure consumption, in c0 units, that gives the same utility. The round score is
+    ``CE(final plan) - CE(endowment-only plan) + bonus - penalties`` (computed by the caller).
+
+    Args:
+        c0: consumption today, ``e0 - s . theta`` (``>= 0``); pass consumption, not the trade cost.
+        c_state: consumption in the drawn state, ``e_omega + (D theta)_omega`` (``>= 0``).
+        gamma: relative risk aversion ``g > 0``.
+        beta: time-preference factor ``> 0`` (0.96 in play, ``docs/game-rules.md`` section 2.3).
+
+    Returns:
+        ``CE >= 0`` as a float. Constant consumption ``c`` gives ``CE = c`` up to rounding.
+
+    Raises:
+        ValueError: negative consumption (names the argument), ``g <= 0`` or ``beta <= 0``.
+    """
+    g, b = _validate_scoring_parameters(gamma, beta)
+    plan = (_consumption(c0, "c0"), _consumption(c_state, "c_state"))
+    return _weighted_ce(plan, (1 / (1 + b), b / (1 + b)), g)
+
+
+def expected_certainty_equivalent(
+    c0: object, c_states: Sequence[object], beliefs: Sequence[object], gamma: object, beta: object
+) -> float:
+    """Expected-utility certainty equivalent of a plan (debrief diagnostic, ``game-rules.md`` 6).
+
+    With ``U = u(c0) + beta * sum_omega p_omega u(c_omega)`` (book p. 80), ``CE`` solves
+    ``(1 + beta) u(CE) = U``, i.e. ``y = U / (1 + beta)`` and the same inversion as
+    :func:`certainty_equivalent`. ``CE = 0`` when ``U = -inf`` (zero consumption in a state with
+    positive probability and ``g >= 1``). Pass the player's beliefs or the true ``p`` to separate
+    luck from skill.
+
+    Args:
+        c0: consumption today (``>= 0``).
+        c_states: consumption per state (each ``>= 0``), length ``Omega``.
+        beliefs: probabilities, length ``Omega``; strictly positive and summing to exactly 1.
+        gamma: relative risk aversion ``g > 0``.
+        beta: time-preference factor ``> 0``.
+
+    Raises:
+        ValueError / TypeError: negative consumption (names the state), length mismatch, beliefs
+            not a strictly positive probability vector, ``g <= 0`` or ``beta <= 0``.
+    """
+    g, b = _validate_scoring_parameters(gamma, beta)
+    p = to_vector(beliefs)
+    states = to_vector(c_states)
+    if len(states) != len(p):
+        raise ValueError(f"c_states has {len(states)} entries but beliefs have {len(p)}")
+    if any(x <= 0 for x in p):
+        raise ValueError(f"beliefs must be strictly positive, got {p}")
+    if sum(p, Fraction(0)) != 1:
+        raise ValueError(f"beliefs sum to {sum(p, Fraction(0))}, not exactly 1")
+    plan = (_consumption(c0, "c0"),) + tuple(
+        _consumption(c, f"state {k + 1}") for k, c in enumerate(states)
+    )
+    weights = (1 / (1 + b),) + tuple(b * x / (1 + b) for x in p)
+    return _weighted_ce(plan, weights, g)
