@@ -3,7 +3,18 @@ import { api, ApiFailure } from "../services/api";
 import type { ClaimResult, RoundView, TradeResult } from "../types/market";
 import { LivePreview } from "./LivePreview";
 
-export function TradeTicket({ gameId, playerId, round }: { gameId: string; playerId: string; round: RoundView }) {
+export function TradeTicket({
+  gameId,
+  playerId,
+  round,
+  onTraded,
+}: {
+  gameId: string;
+  playerId: string;
+  round: RoundView;
+  /** Called after the server accepts a trade (the position changed). */
+  onTraded?: () => void;
+}) {
   const [input, setInput] = useState<string[]>(() => round.assets.map(() => ""));
   const [message, setMessage] = useState<string | null>(null);
   const [claim, setClaim] = useState<ClaimResult | null>(null);
@@ -24,7 +35,19 @@ export function TradeTicket({ gameId, playerId, round }: { gameId: string; playe
         </label>
       ))}
       <LivePreview round={round} input={input} />
-      <button onClick={() => run(() => api.trade(gameId, playerId, theta), setTrade)}>Submit trade</button>
+      <button
+        onClick={() =>
+          run(
+            () => api.trade(gameId, playerId, theta),
+            (r) => {
+              setTrade(r);
+              if (r.accepted) onTraded?.();
+            },
+          )
+        }
+      >
+        Submit trade
+      </button>
       <button onClick={() => run(() => api.claim(gameId, playerId, theta), setClaim)}>Claim arbitrage</button>
       {message && <p role="alert">{message}</p>}
       {trade && <p role="status">{trade.accepted ? "Trade accepted." : trade.reason}</p>}

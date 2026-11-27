@@ -62,3 +62,35 @@ export function LivePreview({ round, input }: { round: RoundView; input: string[
     </dl>
   );
 }
+
+/* ---------------------------------------------------------------- frontend v1 helpers */
+export type { Q };
+
+/** Sign of an exact number: -1, 0 or 1. */
+export function sign(x: Frac | Q): -1 | 0 | 1 {
+  const q = typeof x === "string" ? parse(x) : x;
+  if (!q || q.n === 0n) return 0;
+  return q.n < 0n ? -1 : 1;
+}
+
+/** CSS class for a signed number: green positive, red negative, white zero. */
+export function signClass(x: Frac | Q): "pos" | "neg" | "zero" {
+  const s = sign(x);
+  return s > 0 ? "pos" : s < 0 ? "neg" : "zero";
+}
+
+/** Consumption after holding portfolio theta (advisory, exact): today c0 = e0 - s.theta,
+ * in state w c_w = e_w + (D theta)_w. Returns null if theta or the round data cannot be parsed. */
+export function consumption(round: RoundView, theta: Frac[]) {
+  const p = preview(round, theta);
+  const e0 = parse(round.endowment.c0);
+  const e = round.endowment.states.map((x) => parse(x));
+  if (!p || !e0 || e.some((x) => x === null)) return null;
+  const negCost = norm(-p.cost.n, p.cost.d);
+  return {
+    cost: p.cost,
+    payoff: p.payoff,
+    c0: add(e0, negCost),
+    states: (e as Q[]).map((ew, w) => add(ew, p.payoff[w] ?? zero)),
+  };
+}
