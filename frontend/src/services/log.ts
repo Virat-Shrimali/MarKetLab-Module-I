@@ -32,3 +32,86 @@ export function totalRounds(log: GameLog): number | null {
   const created = ofType(log, "game_created")[0];
   return created && Array.isArray(created.schedule) ? created.schedule.length : null;
 }
+
+/** One player's settlement in a round, as logged by the server (scores event). Exact amounts are
+ * fraction strings; ce_* and score are the decimal text of floats. */
+export interface Settlement {
+  theta: Frac[];
+  cost: Frac;
+  payoff: Frac;
+  bonus: Frac;
+  penalty: Frac;
+  ce_final: string;
+  ce_baseline: string;
+  score: string;
+  expected_ce_gain_beliefs: string;
+  expected_ce_gain_true: string;
+}
+
+export interface RoundOutcome {
+  round: number;
+  state: number;
+  stateName: string;
+  settlement: Settlement | null;
+}
+
+function asSettlement(x: unknown): Settlement | null {
+  if (typeof x !== "object" || x === null) return null;
+  const r = x as Record<string, unknown>;
+  const theta = strs(r.theta);
+  const keys = ["cost", "payoff", "bonus", "penalty", "ce_final", "ce_baseline", "score",
+    "expected_ce_gain_beliefs", "expected_ce_gain_true"] as const;
+  if (!theta || keys.some((k) => typeof r[k] !== "string")) return null;
+  return {
+    theta,
+    cost: r.cost as string,
+    payoff: r.payoff as string,
+    bonus: r.bonus as string,
+    penalty: r.penalty as string,
+    ce_final: r.ce_final as string,
+    ce_baseline: r.ce_baseline as string,
+    score: r.score as string,
+    expected_ce_gain_beliefs: r.expected_ce_gain_beliefs as string,
+    expected_ce_gain_true: r.expected_ce_gain_true as string,
+  };
+}
+
+/** Every player's settlement in a round, keyed by log id (seating order). */
+export function settlements(log: GameLog, round: number): { logId: string; settlement: Settlement }[] {
+  const scores = ofType(log, "scores").find((e) => num(e.round) === round);
+  if (!scores || !Array.isArray(scores.players)) return [];
+  const out: { logId: string; settlement: Settlement }[] = [];
+  for (const p of scores.players as unknown[]) {
+    const id = typeof p === "object" && p !== null ? str((p as Record<string, unknown>).player) : null;
+    const s = asSettlement(p);
+    if (id && s) out.push({ logId: id, settlement: s });
+  }
+  return out;
+}
+
+/** The drawn state of a round and this player's settlement (null until the round is settled). */
+export function roundOutcome(log: GameLog, logId: string, round: number): RoundOutcome | null {
+  const revealed = ofType(log, "state_revealed").find((e) => num(e.round) === round);
+  const state = revealed ? num(revealed.state) : null;
+  if (!revealed || state === null) return null;
+  return {
+    round,
+    state,
+    stateName: str(revealed.state_name) ?? `state ${state + 1}`,
+    settlement: settlements(log, round).find((s) => s.logId === logId)?.settlement ?? null,
+  };
+}
+
+/** Three-decimal display of a float given as decimal text (certainty equivalents and scores). */
+export function fmtDecimal(text: string): string {
+  const x = Number(text);
+  if (!Number.isFinite(x)) return "?";
+  const s = Math.abs(x) < 0.0005 ? "0.000" : Math.abs(x).toFixed(3);
+  return x < 0 && s !== "0.000" ? `−${s}` : s;
+}
+
+export function decimalClass(text: string): "pos" | "neg" | "zero" {
+  const x = Number(text);
+  if (!Number.isFinite(x) || Math.abs(x) < 0.0005) return "zero";
+  return x > 0 ? "pos" : "neg";
+}
