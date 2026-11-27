@@ -15,7 +15,7 @@ jobs:
   frontend:
     # Disabled until frontend/ holds a real React + Vite app (its files are empty stubs today).
     # To re-enable, delete the next line.
-    if: false
+    # if: false
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: frontend } }
     steps:
