@@ -38,7 +38,7 @@ dev = [
 ]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "tests_agent"]
 # src/ for marketlab_core, repo root for `server`
 pythonpath = ["src", "."]
 addopts = "-ra --strict-markers"
