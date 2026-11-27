@@ -115,3 +115,54 @@ export function decimalClass(text: string): "pos" | "neg" | "zero" {
   if (!Number.isFinite(x) || Math.abs(x) < 0.0005) return "zero";
   return x > 0 ? "pos" : "neg";
 }
+
+export interface GameSummary {
+  standings: { logId: string; name: string; total: number }[];
+  roundsPlayed: number;
+  markets: string[];
+  bonuses: { logId: string; name: string; won: number }[];
+  rounds: { index: number; market: string; stateName: string; settlements: { logId: string; settlement: Settlement }[] }[];
+}
+
+/** Everything the debrief needs, read from the log. Totals come from the game_over event when it
+ * exists, otherwise from summing the logged round scores. */
+export function gameSummary(log: GameLog): GameSummary {
+  const starts = ofType(log, "round_started");
+  const rounds = starts
+    .map((e) => {
+      const index = num(e.round);
+      if (index === null) return null;
+      const revealed = ofType(log, "state_revealed").find((r) => num(r.round) === index);
+      return {
+        index,
+        market: str(e.market) ?? "?",
+        stateName: revealed ? str(revealed.state_name) ?? "?" : "?",
+        settlements: settlements(log, index),
+      };
+    })
+    .filter((r): r is NonNullable<typeof r> => r !== null && r.settlements.length > 0);
+
+  const over = ofType(log, "game_over")[0];
+  const logged = over && typeof over.standings === "object" && over.standings !== null
+    ? (over.standings as Record<string, unknown>)
+    : null;
+  const standings = log.players.map((p) => {
+    const fromEvent = logged ? str(logged[p.log_id]) : null;
+    const total = fromEvent !== null
+      ? Number(fromEvent)
+      : rounds.reduce((acc, r) => acc + Number(r.settlements.find((s) => s.logId === p.log_id)?.settlement.score ?? 0), 0);
+    return { logId: p.log_id, name: p.name, total };
+  });
+
+  const claims = ofType(log, "claim_result");
+  const bonuses = log.players.map((p) => ({
+    logId: p.log_id,
+    name: p.name,
+    won: claims.filter((c) => c.winner === true && str(c.player) === p.log_id).length,
+  }));
+
+  const markets: string[] = [];
+  for (const r of rounds) if (!markets.includes(r.market)) markets.push(r.market);
+
+  return { standings, roundsPlayed: rounds.length, markets, bonuses, rounds };
+}
