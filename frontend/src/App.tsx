@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Lobby } from "./components/Lobby";
 import { QuoteBoard } from "./components/QuoteBoard";
 import { RoundStatus } from "./components/RoundStatus";
 import { TradeTicket } from "./components/TradeTicket";
@@ -23,7 +24,7 @@ export default function App() {
     return () => ws.close();
   }, [gameId, playerId]);
 
-  if (!gameId || !playerId) return <p>Open this page with ?game=…&amp;player=… in the address.</p>;
+  if (!gameId || !playerId) return <Lobby />;
   if (error) return <p role="alert">{error}</p>;
   if (!round) return <p role="status">Loading…</p>;
   return (

@@ -1,4 +1,13 @@
-import type { ApiError, ClaimResult, RoundView, TradeResult } from "../types/market";
+import type {
+  AdvanceResult,
+  ApiError,
+  ClaimResult,
+  CreatedGame,
+  CreateGameRequest,
+  GameLog,
+  RoundView,
+  TradeResult,
+} from "../types/market";
 
 /** Thrown for any non-2xx response; `message` is the server's plain-language sentence. */
 export class ApiFailure extends Error {
@@ -31,6 +40,10 @@ export const api = {
     call<TradeResult>(`/games/${gameId}/trade`, post(playerId, theta)),
   claim: (gameId: string, playerId: string, theta: string[]) =>
     call<ClaimResult>(`/games/${gameId}/arbitrage-claim`, post(playerId, theta)),
+  createGame: (body: CreateGameRequest) =>
+    call<CreatedGame>("/games", { method: "POST", body: JSON.stringify(body) }),
+  advance: (gameId: string) => call<AdvanceResult>(`/games/${gameId}/host/advance`, { method: "POST" }),
+  log: (gameId: string) => call<GameLog>(`/games/${gameId}/log`),
   liveUrl: (gameId: string, playerId: string) =>
     `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/games/${gameId}/live?player_id=${encodeURIComponent(playerId)}`,
 };
