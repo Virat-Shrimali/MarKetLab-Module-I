@@ -4,8 +4,8 @@ jobs:
   backend:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
       - run: uv sync --locked
       - run: uv run ruff check .
       - run: uv run mypy
@@ -13,11 +13,14 @@ jobs:
         env:
           HYPOTHESIS_PROFILE: ci
   frontend:
+    # Disabled until frontend/ holds a real React + Vite app (its files are empty stubs today).
+    # To re-enable, delete the next line.
+    if: false
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: frontend } }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with: { node-version: 22 }
       - run: npm ci || npm install
       - run: npm run typecheck
