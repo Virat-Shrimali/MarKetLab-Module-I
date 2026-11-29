@@ -4,7 +4,7 @@
     "app": {
       "root": ".",
       "framework": "fastapi",
-      "entrypoint": "server.main:app"
+      "entrypoint": "vercel_app:app"
     },
     "frontend": {
       "root": "frontend",
