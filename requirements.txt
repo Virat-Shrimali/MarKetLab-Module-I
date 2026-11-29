@@ -1,0 +1,2 @@
+# Install the project package so Vercel can import src/marketlab_core.
+.
